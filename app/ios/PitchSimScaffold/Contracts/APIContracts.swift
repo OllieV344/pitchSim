@@ -5,6 +5,11 @@ enum Handedness: String, Codable {
     case left = "L"
 }
 
+enum Sex: String, Codable, CaseIterable {
+    case male
+    case female
+}
+
 enum FidelityTier: String, Codable, CaseIterable {
     case quick
     case full
@@ -24,12 +29,14 @@ struct UserCreateRequest: Codable {
     let heightCm: Double
     let handedness: Handedness
     let weightKg: Double?
+    let sex: Sex?
 
     enum CodingKeys: String, CodingKey {
         case name
         case heightCm = "height_cm"
         case handedness
         case weightKg = "weight_kg"
+        case sex
     }
 }
 
@@ -39,6 +46,7 @@ struct UserResponse: Codable, Identifiable {
     let heightCm: Double
     let handedness: Handedness
     let weightKg: Double?
+    let sex: Sex?
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -47,6 +55,7 @@ struct UserResponse: Codable, Identifiable {
         case heightCm = "height_cm"
         case handedness
         case weightKg = "weight_kg"
+        case sex
         case createdAt = "created_at"
     }
 }

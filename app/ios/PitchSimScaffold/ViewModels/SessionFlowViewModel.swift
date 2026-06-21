@@ -1,6 +1,14 @@
 import Combine
 import Foundation
+import PitchSimKinematics
+import RealityKit
 import SwiftUI
+
+struct AngleSample: Identifiable {
+    let id = UUID()
+    let timestampSec: Double
+    let angleDeg: Float
+}
 
 enum MetricConfidenceBand: String {
     case high
@@ -130,6 +138,7 @@ final class SessionFlowViewModel: ObservableObject {
     @Published var errorText: String?
     @Published var isRecording = false
     @Published var poseFrame: PoseFrame = .empty
+    @Published private(set) var isPose3D = false
     @Published var recordedPoseFrameCount = 0
     @Published var latestPoseRecordingURL: URL?
     @Published var latestSessionManifestURL: URL?
@@ -137,6 +146,7 @@ final class SessionFlowViewModel: ObservableObject {
     @Published var ballTrackingConfidence: CGFloat = 0.0
     @Published var releaseFrameCandidate: Int?
     @Published var ballTrackingSource = "none"
+    @Published var ballTrailNormalizedPoints: [(x: CGFloat, y: CGFloat)] = []
     @Published var latestArtifactUploadCount = 0
     @Published var metricQualityCards: [MetricQualityCard] = []
     @Published var primaryWarnings: [AnalysisWarningItem] = []
@@ -147,13 +157,44 @@ final class SessionFlowViewModel: ObservableObject {
     @Published var serverHealthStatusText = "Unknown"
     @Published var serverHealthServiceVersion = ""
     @Published var serverHealthLastChecked: Date?
+    @Published var isShowingSyntheticPose = false
+    @Published var localProfile: UserProfile?
+    @Published var showProfileSheet = false
+    @Published var jointAngles: [String: Float] = [:]
+    @Published var angularVelocities: [String: Float] = [:]
+    @Published var angularAccelerations: [String: Float] = [:]
+    @Published var handSpeed: Float = 0
+    @Published var physicsBasedHandSpeed: Float = 0
+    @Published var estimatedBallSpeed: Float = 0
+    @Published var recordedAngleSamples: [String: [AngleSample]] = [:]
+    @Published var recordedVelocitySamples: [String: [AngleSample]] = [:]
+    @Published var recordedEventFrames: [String: Double] = [:]
 
     private let apiClient: PitchSimAPIClient
     let captureService: VideoCaptureService
     private var cancellables = Set<AnyCancellable>()
     private var recordedPoseFrames: [PoseRecordingFrame] = []
     private var recordingPoseStartTimestampSec: Double?
+    private var recordingIs3D = false
     private let ballTracker = BallHeuristicTracker()
+    private var syntheticPoseTimer: Timer?
+    private var previousJointPositions: [String: simd_float3]?
+    private var previousJointAngles: [String: Float]?
+    private var previousAngularVelocities: [String: Float]?
+    private var lastFrameTimestamp: TimeInterval?
+    private var previousReleaseFrameCandidate: Int?
+    private var didCaptureBallSpeed = false
+    private var recordedFootZDepths: [(timestampSec: Double, leftZ: Float, rightZ: Float)] = []
+
+    /// RealityKit skeleton renderer for the 3D pose overlay.
+    /// Lazily initialized so RealityKit is only loaded when 3D pose is available.
+    private(set) lazy var skeletonRenderer: SkeletonRealityRenderer = {
+        let heightCm = localProfile?.heightCm ?? 175
+        let massKg = localProfile?.weightKg ?? 75
+        let sex = localProfile?.sex?.rawValue ?? "male"
+        let model = SkeletonModel(heightCm: heightCm, bodyMassKg: massKg, sex: sex)
+        return SkeletonRealityRenderer(skeletonModel: model)
+    }()
 
     private static let metricDisplayNames: [String: String] = [
         "hip_shoulder_separation_deg": "Hip-Shoulder Separation",
@@ -194,13 +235,22 @@ final class SessionFlowViewModel: ObservableObject {
     init(apiClient: PitchSimAPIClient, captureService: VideoCaptureService) {
         self.apiClient = apiClient
         self.captureService = captureService
+        self.localProfile = ProfileStore.load()
+        self.showProfileSheet = localProfile == nil
 
         captureService.poseEstimator.$latestPose
             .receive(on: DispatchQueue.main)
             .sink { [weak self] frame in
-                self?.poseFrame = frame
-                self?.recordPoseFrameIfNeeded(frame)
-                self?.updateBallTrackingIfNeeded(frame)
+                guard let self, !isShowingSyntheticPose else { return }
+                self.poseFrame = frame
+                self.isPose3D = frame.is3D
+                self.recordPoseFrameIfNeeded(frame)
+                self.updateBallTrackingIfNeeded(frame)
+                if frame.is3D {
+                    self.skeletonRenderer.update(from: frame.joints)
+                    self.updateKinematics(from: frame)
+                    self.skeletonRenderer.updateColors(with: self.jointAngles)
+                }
             }
             .store(in: &cancellables)
     }
@@ -213,10 +263,12 @@ final class SessionFlowViewModel: ObservableObject {
             ballTrackingConfidence = state.confidence
             releaseFrameCandidate = state.releaseFrameCandidate
             ballTrackingSource = state.source
+            ballTrailNormalizedPoints = state.trailNormalizedPoints
         } else {
             ballOverlayPoint = nil
             ballTrackingConfidence = 0.0
             ballTrackingSource = "none"
+            ballTrailNormalizedPoints = []
         }
     }
 
@@ -226,6 +278,7 @@ final class SessionFlowViewModel: ObservableObject {
 
         if recordingPoseStartTimestampSec == nil {
             recordingPoseStartTimestampSec = frame.timestampSec
+            recordingIs3D = frame.is3D
         }
         let base = recordingPoseStartTimestampSec ?? frame.timestampSec
         let relativeTimestamp = max(0.0, frame.timestampSec - base)
@@ -236,6 +289,7 @@ final class SessionFlowViewModel: ObservableObject {
             joints[key] = PoseRecordingJoint(
                 x: Double(point.x),
                 y: Double(point.y),
+                z: Double(point.z),
                 confidence: Double(point.confidence)
             )
         }
@@ -564,6 +618,134 @@ final class SessionFlowViewModel: ObservableObject {
         }
     }
 
+    private func updateKinematics(from frame: PoseFrame) {
+        let simdJoints = Self.simdJoints(from: frame.joints)
+        let computer = JointAngleComputer()
+        let angles = computer.computeAllAngles(joints: simdJoints)
+        self.jointAngles = angles
+
+        let dt: TimeInterval = {
+            if let last = lastFrameTimestamp {
+                return frame.timestampSec - last
+            }
+            return 1.0 / 60.0
+        }()
+
+        let relativeTimestamp: Double = {
+            guard isRecording else { return frame.timestampSec }
+            let base = recordingPoseStartTimestampSec ?? frame.timestampSec
+            return max(0.0, frame.timestampSec - base)
+        }()
+
+        let velComputer = AngularVelocityComputer()
+        let newVelocities: [String: Float]
+        if let prevAngles = previousJointAngles {
+            newVelocities = velComputer.angularVelocity(currentAngles: angles, previousAngles: prevAngles, dt: dt)
+        } else {
+            newVelocities = [:]
+        }
+        self.angularVelocities = newVelocities
+
+        let newAccelerations: [String: Float]
+        if let prevVelocities = previousAngularVelocities, !newVelocities.isEmpty {
+            newAccelerations = velComputer.angularAcceleration(current: newVelocities, previous: prevVelocities, dt: dt)
+        } else {
+            newAccelerations = [:]
+        }
+        self.angularAccelerations = newAccelerations
+
+        if isRecording {
+            for (key, val) in angles {
+                recordedAngleSamples[key, default: []].append(
+                    AngleSample(timestampSec: relativeTimestamp, angleDeg: val)
+                )
+            }
+            for (key, val) in newVelocities {
+                recordedVelocitySamples[key, default: []].append(
+                    AngleSample(timestampSec: relativeTimestamp, angleDeg: val)
+                )
+            }
+            if let leftFoot = simdJoints["leftFoot"], let rightFoot = simdJoints["rightFoot"] {
+                recordedFootZDepths.append((relativeTimestamp, leftFoot.z, rightFoot.z))
+            }
+            if releaseFrameCandidate != nil, previousReleaseFrameCandidate == nil {
+                recordedEventFrames["Release"] = relativeTimestamp
+            }
+        }
+
+        let segComputer = SegmentVelocityComputer()
+        if let prevPositions = previousJointPositions {
+            let speeds = segComputer.endpointVelocities(current: simdJoints, previous: prevPositions, dt: dt)
+            self.handSpeed = speeds["rightHand_speed"] ?? 0
+            self.physicsBasedHandSpeed = NewtonEulerVelocityComputer.handEndpointVelocity(
+                skeletonModel: skeletonRenderer.skeletonModel,
+                jointAngularVelocities: newVelocities,
+                jointPositions: simdJoints,
+                previousJointPositions: prevPositions,
+                dt: dt,
+                handedness: "right"
+            )
+        } else {
+            self.handSpeed = 0
+            self.physicsBasedHandSpeed = 0
+        }
+
+        if releaseFrameCandidate != nil, previousReleaseFrameCandidate == nil, !didCaptureBallSpeed {
+            estimatedBallSpeed = physicsBasedHandSpeed
+            didCaptureBallSpeed = true
+        }
+        previousReleaseFrameCandidate = releaseFrameCandidate
+
+        previousJointPositions = simdJoints
+        previousJointAngles = angles
+        previousAngularVelocities = newVelocities
+        lastFrameTimestamp = frame.timestampSec
+    }
+
+    private func computeDeferredKeyEvents() {
+        if recordedEventFrames["Release"] == nil, let releaseIdx = releaseFrameCandidate {
+            let i = releaseIdx - 1
+            if i >= 0, i < recordedPoseFrames.count {
+                recordedEventFrames["Release"] = recordedPoseFrames[i].timestampSec
+            }
+        }
+
+        for suffix in ["left_knee_angle", "right_knee_angle"] {
+            if let samples = recordedAngleSamples[suffix],
+               let minS = samples.min(by: { $0.angleDeg < $1.angleDeg }) {
+                recordedEventFrames["max_knee_extension_\(suffix)"] = minS.timestampSec
+            }
+        }
+
+        if let samples = recordedAngleSamples["right_shoulder_angle"],
+           let maxS = samples.max(by: { $0.angleDeg < $1.angleDeg }) {
+            recordedEventFrames["max_external_rotation"] = maxS.timestampSec
+        }
+
+        var minAbsZ = Float.greatestFiniteMagnitude
+        var minZTimestamp: Double = 0
+        for frame in recordedPoseFrames {
+            for key in ["leftFoot", "rightFoot"] {
+                if let joint = frame.joints[key], abs(Float(joint.z)) < abs(minAbsZ) {
+                    minAbsZ = Float(joint.z)
+                    minZTimestamp = frame.timestampSec
+                }
+            }
+        }
+        if minAbsZ < Float.greatestFiniteMagnitude {
+            recordedEventFrames["foot_flat_contact"] = minZTimestamp
+        }
+    }
+
+    private static func simdJoints(from joints: [String: PoseJointPoint]) -> [String: simd_float3] {
+        var result: [String: simd_float3] = [:]
+        result.reserveCapacity(joints.count)
+        for (key, pt) in joints {
+            result[key] = SIMD3<Float>(Float(pt.x), Float(pt.y), Float(pt.z))
+        }
+        return result
+    }
+
     func startRecording() {
         do {
             recordedPoseFrames = []
@@ -577,9 +759,18 @@ final class SessionFlowViewModel: ObservableObject {
             topReliabilityIssues = []
             reliabilityIssueOverflowCount = 0
             recordingPoseStartTimestampSec = nil
+            recordingIs3D = false
             releaseFrameCandidate = nil
             ballTrackingSource = "none"
             ballTracker.reset()
+            estimatedBallSpeed = 0
+            physicsBasedHandSpeed = 0
+            didCaptureBallSpeed = false
+            previousReleaseFrameCandidate = nil
+            recordedAngleSamples = [:]
+            recordedVelocitySamples = [:]
+            recordedEventFrames = [:]
+            recordedFootZDepths = []
             try captureService.startRecording()
             isRecording = true
             statusText = "Recording"
@@ -595,9 +786,15 @@ final class SessionFlowViewModel: ObservableObject {
             let url = try await captureService.stopRecording()
             isRecording = false
             recordingPoseStartTimestampSec = nil
+            computeDeferredKeyEvents()
+
             var poseURL: URL?
             do {
-                poseURL = try PoseRecordingWriter.write(frames: recordedPoseFrames, sourceVideoURL: url)
+                poseURL = try PoseRecordingWriter.write(
+                    frames: recordedPoseFrames,
+                    sourceVideoURL: url,
+                    is3D: recordingIs3D
+                )
                 latestPoseRecordingURL = poseURL
             } catch {
                 errorText = "Pose recording write failed: \(String(describing: error))"
@@ -635,18 +832,45 @@ final class SessionFlowViewModel: ObservableObject {
         }
     }
 
-    func bootstrapUserIfNeeded() async {
-        guard user == nil else { return }
+    func autoCreateUserIfNeeded() async {
+        guard let profile = localProfile, user == nil else { return }
         isBusy = true
         defer { isBusy = false }
 
         do {
             let created = try await apiClient.createUser(
                 UserCreateRequest(
-                    name: "Scaffold User",
-                    heightCm: 183,
-                    handedness: .right,
-                    weightKg: 84
+                    name: profile.name,
+                    heightCm: profile.heightCm,
+                    handedness: profile.handedness,
+                    weightKg: profile.weightKg,
+                    sex: profile.sex
+                )
+            )
+            user = created
+            statusText = "User ready"
+        } catch {
+            errorText = String(describing: error)
+            statusText = "Failed to create user"
+        }
+    }
+
+    func saveProfileAndSync(_ profile: UserProfile) async {
+        localProfile = profile
+        ProfileStore.save(profile)
+        showProfileSheet = false
+
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            let created = try await apiClient.createUser(
+                UserCreateRequest(
+                    name: profile.name,
+                    heightCm: profile.heightCm,
+                    handedness: profile.handedness,
+                    weightKg: profile.weightKg,
+                    sex: profile.sex
                 )
             )
             user = created
@@ -727,5 +951,103 @@ final class SessionFlowViewModel: ObservableObject {
             try await Task.sleep(nanoseconds: 300_000_000)
         }
         return try await apiClient.getSession(sessionId: sessionId)
+    }
+
+    // MARK: - CSV Export
+
+    func exportAngleCSV() -> URL? {
+        guard !recordedAngleSamples.isEmpty else { return nil }
+        let csv = CSVExporter.exportAngleTimeseries(
+            angleSamples: recordedAngleSamples,
+            velocitySamples: recordedVelocitySamples,
+            eventFrames: recordedEventFrames
+        )
+        return CSVExporter.writeToTempFile(csv, filename: "pitch_angles.csv")
+    }
+
+    func exportSummaryCSV() -> URL? {
+        guard !recordedAngleSamples.isEmpty else { return nil }
+        let csv = CSVExporter.exportMetricsSummary(
+            angleSamples: recordedAngleSamples,
+            velocitySamples: recordedVelocitySamples,
+            eventFrames: recordedEventFrames
+        )
+        return CSVExporter.writeToTempFile(csv, filename: "pitch_metrics_summary.csv")
+    }
+
+    // MARK: - Synthetic Pose (debug mode)
+
+    /// Generates a static T-pose from hardcoded joint positions
+    /// so the 3D skeleton can be verified without a person in frame.
+    func startSyntheticPose() {
+        stopSyntheticPose()
+        isShowingSyntheticPose = true
+        isPose3D = true
+
+        let syntheticJoints = Self.makeSyntheticTPose()
+        poseFrame = PoseFrame(
+            joints: syntheticJoints,
+            ballObservation: nil,
+            timestampSec: CACurrentMediaTime(),
+            is3D: true
+        )
+        skeletonRenderer.update(from: syntheticJoints)
+        updateKinematics(from: poseFrame)
+        skeletonRenderer.updateColors(with: jointAngles)
+
+        syntheticPoseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let now = CACurrentMediaTime()
+                self.poseFrame = PoseFrame(
+                    joints: Self.makeSyntheticTPose(),
+                    ballObservation: nil,
+                    timestampSec: now,
+                    is3D: true
+                )
+                self.skeletonRenderer.update(from: self.poseFrame.joints)
+                self.updateKinematics(from: self.poseFrame)
+                self.skeletonRenderer.updateColors(with: self.jointAngles)
+            }
+        }
+    }
+
+    func stopSyntheticPose() {
+        syntheticPoseTimer?.invalidate()
+        syntheticPoseTimer = nil
+        isShowingSyntheticPose = false
+        isPose3D = false
+        previousJointPositions = nil
+        previousJointAngles = nil
+        previousAngularVelocities = nil
+        lastFrameTimestamp = nil
+    }
+
+    private static func makeSyntheticTPose() -> [String: PoseJointPoint] {
+        [
+            ("root",           0,   0,   0),
+            ("spineMid",       0,   0.2, 0),
+            ("neck",           0,   0.4, 0),
+            ("head",           0,   0.5, 0),
+            ("leftShoulder",  -0.2, 0.35, 0),
+            ("rightShoulder",  0.2, 0.35, 0),
+            ("leftElbow",     -0.45, 0.3, 0),
+            ("rightElbow",     0.45, 0.3, 0),
+            ("leftWrist",     -0.65, 0.25, 0),
+            ("rightWrist",     0.65, 0.25, 0),
+            ("leftHand",      -0.7,  0.25, 0),
+            ("rightHand",      0.7,  0.25, 0),
+            ("leftHip",       -0.1, -0.1, 0),
+            ("rightHip",       0.1, -0.1, 0),
+            ("leftKnee",      -0.1, -0.5, 0),
+            ("rightKnee",      0.1, -0.5, 0),
+            ("leftAnkle",     -0.1, -0.9, 0),
+            ("rightAnkle",     0.1, -0.9, 0),
+            ("leftFoot",      -0.1, -1.0, 0),
+            ("rightFoot",      0.1, -1.0, 0),
+        ].reduce(into: [:]) { dict, entry in
+            let (name, x, y, z) = entry
+            dict[name] = PoseJointPoint(id: name, x: x, y: y, z: z, confidence: 1)
+        }
     }
 }

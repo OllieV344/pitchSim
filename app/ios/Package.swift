@@ -12,15 +12,23 @@ let package = Package(
             name: "PitchSimScaffold",
             targets: ["PitchSimScaffold"]
         ),
+        .library(
+            name: "PitchSimKinematics",
+            targets: ["PitchSimKinematics"]
+        ),
     ],
     targets: [
         .target(
             name: "PitchSimScaffold",
+            dependencies: ["PitchSimKinematics"],
             path: "PitchSimScaffold",
             exclude: [
                 "Support/Info.plist",
                 "Support/Info.xtool.plist",
             ]
+        ),
+        .target(
+            name: "PitchSimKinematics"
         ),
     ],
     swiftLanguageModes: [

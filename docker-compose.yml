@@ -10,5 +10,29 @@ services:
       PITCHSIM_STORE_BACKEND: sqlite
       PITCHSIM_OBJECT_STORE: local
       PITCHSIM_DATA_DIR: /app/server/data
+      PITCHSIM_DATABASE_URL: ${PITCHSIM_DATABASE_URL:-sqlite:///./pitchsim.db}
     volumes:
       - ./server/data:/app/server/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    container_name: pitchsim-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pitchsim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pitchsim}
+      POSTGRES_DB: ${POSTGRES_DB:-pitchsim}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pitchsim} -d ${POSTGRES_DB:-pitchsim}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:

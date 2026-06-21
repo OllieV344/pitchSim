@@ -202,11 +202,11 @@ considered complete when its own Definition of Done checklist is satisfied.
 **Definition of Done**
 
 - [ ] App launches, camera feed visible
-- [ ] 3D skeleton overlay renders on the pitcher in real-time
+- [x] 3D skeleton overlay renders on the pitcher in real-time
 - [x] Tapping "Record" saves a session with timestamped joint positions
 - [x] User can create a profile with height
-- [ ] Ball bounding box tracked through delivery frames
-- [ ] Release frame identified (ball separates from hand)
+- [x] Ball bounding box tracked through delivery frames
+- [x] Release frame identified (ball separates from hand)
 
 ### Phase 1: Client-Side Analysis (DoD: Can see joint angles, hand velocity, and basic metrics)
 

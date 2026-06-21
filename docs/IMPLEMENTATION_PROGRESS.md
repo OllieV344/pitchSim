@@ -73,6 +73,38 @@ This log tracks implementation work completed against `DESIGN_DOC.md`.
 - Replace OpenSim placeholder artifacts with real IK/ID/SO toolchain execution.
 - Wire iOS scaffold into an actual Xcode project target.
 
+## 2026-06-21
+
+### Completed
+
+- **Milestone 0.1 — iOS: 3D Pose Estimation:**
+  - Replaced `VNDetectHumanBodyPoseRequest` (2D) with `VNDetectHumanBodyPose3DRequest` (3D) in `VisionPoseEstimator.swift`
+  - Updated `PoseJointPoint` struct with `z: CGFloat` for 3D coordinates (meters, relative to hip root)
+  - Expanded tracked joints from 14 to 20 (added head, spineMid, left/right hand, left/right foot)
+  - Used `cameraRelativePosition(_:)` API returning `simd_float4x4`; translation extracted from `columns.3`
+  - Added `@available(iOS 17.0, *)` guard with 2D fallback for older iOS versions
+  - Updated `PoseRecording.swift`: added `z: Double` to `PoseRecordingJoint`, added `is3D: Bool` to `PoseRecordingDocument`
+  - Updated `PoseOverlayView.swift`: added 3D-aware rendering with perspective depth cues (z-based line width and joint radius)
+  - Updated `SessionFlowViewModel.swift`: passes `z` and `is3D` through recording pipeline
+  - Verified 3D joint positions are camera-relative from hip root (per DESIGN_DOC.md §5.1)
+
+- **Milestone 0.2 — iOS: Real-Time Skeleton Overlay (RealityKit):**
+  - Created `SkeletonRealityRenderer.swift` — RealityKit entity tree with capsule/cylinder segments for all 19 joints per DESIGN_DOC §5.2 hierarchy
+  - Added `SkeletonRealityRenderer.update(from:)` for real-time skeleton animation from live 3D pose data
+  - Updated `SessionFlowViewModel.swift`: added `skeletonRenderer` lazy property, wired `skeletonRenderer.update(from:)` in the pose sink closure
+  - Updated `ContentView.swift`: added `RealityView` section showing 3D skeleton below the camera preview when `isPose3D` is true
+  - Existing `PoseOverlayView` is preserved as 2D Canvas fallback for pre-iOS 17 devices
+  - Skeleton uses yellow spheres for joints and green semi-transparent cylinders for segments, updated at 20fps
+
+- **Milestone 0.3 — iOS: Ball Tracking Through Delivery:**
+  - Improved `BallHeuristicTracker` to use 3D wrist z-coordinate for arm-extension awareness (`armExtendedZ = 0.3m`) and confidence boosting
+  - Improved release frame detection: requires BOTH ball-wrist separation distance (>0.07 normalized) AND separation velocity (>0.3 normalized/sec) confirming ball is pulling away from hand
+  - Added `trailNormalizedPoints` to `BallHeuristicState` — rolling buffer of last 15 positions
+  - Updated `BallOverlayView` with fading trail dots and connecting lines (oldest = most transparent)
+  - Wired trail data through `SessionFlowViewModel.ballTrailNormalizedPoints` published property
+  - Added separate `separationVelocity` tracking per frame to validate ball-release mechanics
+  - `reset()` now clears trail and ball observation history for clean recording starts
+
 ### Next
 
 1. Add persistent storage (PostgreSQL + object storage adapter).

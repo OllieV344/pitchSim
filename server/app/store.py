@@ -496,8 +496,16 @@ DB_PATH = Path(os.getenv("PITCHSIM_DB_PATH", DATA_DIR / "pitchsim.db"))
 
 object_store = _build_object_store(UPLOADS_DIR)
 store_backend = os.getenv("PITCHSIM_STORE_BACKEND", "sqlite").lower()
+database_url = os.getenv("PITCHSIM_DATABASE_URL", "").lower()
 
-if store_backend == "memory":
-    store: InMemoryStore | SQLiteStore = InMemoryStore(object_store=object_store)
+if database_url.startswith("postgresql://") or database_url.startswith("postgres://"):
+    from .postgresql_store import PostgreSQLStore
+
+    store: InMemoryStore | SQLiteStore | PostgreSQLStore = PostgreSQLStore(
+        db_url=os.getenv("PITCHSIM_DATABASE_URL", ""),
+        object_store=object_store,
+    )
+elif store_backend == "memory":
+    store = InMemoryStore(object_store=object_store)
 else:
     store = SQLiteStore(db_path=DB_PATH, object_store=object_store)

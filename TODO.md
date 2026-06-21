@@ -22,36 +22,36 @@
 ## Milestone 0: Foundation Completion (Dependency for everything)
 
 ### 0.1 — iOS: 3D Pose Estimation
-- [ ] Replace `VNDetectHumanBodyPoseRequest` (2D) with `VNDetectHumanBodyPose3DRequest` (3D) in `VisionPoseEstimator.swift`
-- [ ] Update `PoseJointPoint` struct to accept 3D coordinates (x, y, z in meters)
-- [ ] Update `PoseRecording.swift` to store 3D joint positions with z-depth
-- [ ] Update `PoseOverlayView.swift` to render 3D-aware skeleton (perspective-aware segment sizing)
-- [ ] Verify 3D joint positions are relative to hip root (as specified in DESIGN_DOC.md §5.1)
+- [x] Replace `VNDetectHumanBodyPoseRequest` (2D) with `VNDetectHumanBodyPose3DRequest` (3D) in `VisionPoseEstimator.swift`
+- [x] Update `PoseJointPoint` struct to accept 3D coordinates (x, y, z in meters)
+- [x] Update `PoseRecording.swift` to store 3D joint positions with z-depth
+- [x] Update `PoseOverlayView.swift` to render 3D-aware skeleton (perspective-aware segment sizing)
+- [x] Verify 3D joint positions are relative to hip root (as specified in DESIGN_DOC.md §5.1)
 
 ### 0.2 — iOS: Real-Time Skeleton Overlay (RealityKit)
-- [ ] Add RealityKit scene to `ContentView.swift` for 3D skeleton rendering
-- [ ] Build capsule/cylinder segment rendering for each of the 19 joints (per DESIGN_DOC.md §5.2)
-- [ ] Animate skeleton from live 3D pose data in real-time
-- [ ] Keep existing 2D Canvas overlay as fallback for devices without 3D Vision API
+- [x] Add RealityKit scene to `ContentView.swift` for 3D skeleton rendering
+- [x] Build capsule/cylinder segment rendering for each of the 19 joints (per DESIGN_DOC.md §5.2)
+- [x] Animate skeleton from live 3D pose data in real-time
+- [x] Keep existing 2D Canvas overlay as fallback for devices without 3D Vision API
 
 ### 0.3 — iOS: Ball Tracking Through Delivery
-- [ ] Verify ball bounding box tracks through full delivery (not just near wrist)
-- [ ] Improve `BallHeuristicTracker` to use 3D wrist position when available
-- [ ] Validate release frame identification accuracy (ball separates from hand)
-- [ ] Add visual ball trail overlay showing last N frame positions
+- [x] Verify ball bounding box tracks through full delivery (not just near wrist)
+- [x] Improve `BallHeuristicTracker` to use 3D wrist position when available
+- [x] Validate release frame identification accuracy (ball separates from hand)
+- [x] Add visual ball trail overlay showing last N frame positions
 
 ### 0.4 — iOS: Profile Creation Flow
-- [ ] Add user profile creation UI (name, height, handedness, optional weight, optional sex)
-- [ ] Store user profile locally (UserDefaults or CoreData) for offline use
-- [ ] Auto-create/restore profile on app launch
+- [x] Add user profile creation UI (name, height, handedness, optional weight, optional sex)
+- [x] Store user profile locally (UserDefaults or CoreData) for offline use
+- [x] Auto-create/restore profile on app launch
 
 ### 0.5 — Server: PostgreSQL Migration
-- [ ] Add PostgreSQL dependency to `pyproject.toml` (asyncpg or psycopg2)
-- [ ] Implement `PostgreSQLStore` class matching `SQLiteStore` interface
-- [ ] Add `PITCHSIM_DATABASE_URL` env var support
-- [ ] Run automatic migrations on startup (Alembic or simple SQL scripts)
-- [ ] Add Docker Compose `db` service with PostgreSQL
-- [ ] Keep SQLite as dev/test fallback (store_backend=sqlite|postgres)
+- [x] Add PostgreSQL dependency to `pyproject.toml` (asyncpg or psycopg2)
+- [x] Implement `PostgreSQLStore` class matching `SQLiteStore` interface
+- [x] Add `PITCHSIM_DATABASE_URL` env var support
+- [x] Run automatic migrations on startup (Alembic or simple SQL scripts)
+- [x] Add Docker Compose `db` service with PostgreSQL
+- [x] Keep SQLite as dev/test fallback (store_backend=sqlite|postgres)
 
 ---
 
@@ -60,48 +60,48 @@
 > **DoD:** Joint angles, hand velocity, and basic metrics displayed on-device
 
 ### 1.1 — Shared: 3D Kinematics Module (Swift)
-- [ ] Implement `JointAngleComputer.swift` in a new shared Swift module:
+- [x] Implement `JointAngleComputer.swift` in a new shared Swift module:
   - Euler angle extraction from 3D joint positions (quaternion → Euler per joint)
   - Per-joint angle computation: shoulder (3DoF), elbow (2DoF), hip (3DoF), knee (1DoF), trunk (6DoF split lumbar/thoracic)
-- [ ] Implement `AngularVelocityComputer.swift` using central difference on angle timeseries
-- [ ] Implement `SegmentVelocityComputer.swift` — linear velocity of segment endpoints
+- [x] Implement `AngularVelocityComputer.swift` using central difference on angle timeseries
+- [x] Implement `SegmentVelocityComputer.swift` — linear velocity of segment endpoints
 
 ### 1.2 — Shared: Anthropometric Scaling (Swift port)
-- [ ] Port `shared/anthropometrics/de_leva.py` to Swift as `de_Leva.swift`
-- [ ] Segment length fractions and mass fractions for male/female
-- [ ] `estimateSegmentLengths(heightCm:, sex:) -> [String: Double]`
-- [ ] `estimateSegmentMasses(bodyMassKg:, sex:) -> [String: Double]`
+- [x] Port `shared/anthropometrics/de_leva.py` to Swift as `de_Leva.swift`
+- [x] Segment length fractions and mass fractions for male/female
+- [x] `estimateSegmentLengths(heightCm:, sex:) -> [String: Double]`
+- [x] `estimateSegmentMasses(bodyMassKg:, sex:) -> [String: Double]`
 
 ### 1.3 — iOS: 20-Segment Rigid-Body Model
-- [ ] Build `RigidBodySegment` struct: mass, CoM offset, inertia tensor, joint constraints
-- [ ] Build `SkeletonModel` class that manages the segment tree from DESIGN_DOC.md §5.2:
+- [x] Build `RigidBodySegment` struct: mass, CoM offset, inertia tensor, joint constraints
+- [x] Build `SkeletonModel` class that manages the segment tree from DESIGN_DOC.md §5.2:
   - Pelvis → Lumbar → Thoracic → Neck → Head
   - Pelvis → L/R Thigh → L/R Shank → L/R Foot
   - Thoracic → L/R Upper arm → L/R Forearm → L/R Hand
-- [ ] Apply de Leva scaling to segment lengths/masses based on user height
-- [ ] Wire into RealityKit/SceneKit for visual representation
+- [x] Apply de Leva scaling to segment lengths/masses based on user height
+- [x] Wire into RealityKit/SceneKit for visual representation
 
 ### 1.4 — iOS: Joint Angle Computation
-- [ ] Compute joint angles from 3D joint positions for all 19 joints
-- [ ] Compute angular velocities (central difference, 60fps timestamps)
-- [ ] Compute angular accelerations
-- [ ] Compute hand velocity at release (segment tip velocity vector)
+- [x] Compute joint angles from 3D joint positions for all 19 joints
+- [x] Compute angular velocities (central difference, 60fps timestamps)
+- [x] Compute angular accelerations
+- [x] Compute hand velocity at release (segment tip velocity vector)
 
 ### 1.5 — iOS: Physics-Based Velocity Estimate
-- [ ] Implement Newton-Euler velocity chain: shoulder linear + upper arm angular + forearm angular + hand angular contribution
-- [ ] Hand endpoint speed → ball speed estimate (currently a stub placeholder)
+- [x] Implement Newton-Euler velocity chain: shoulder linear + upper arm angular + forearm angular + hand angular contribution
+- [x] Hand endpoint speed → ball speed estimate (currently a stub placeholder)
 - [ ] Calibration: linear regression against known velocity (OBP data phase)
 
 ### 1.6 — iOS: Joint Angle Charts UI
-- [ ] Add Swift Charts line graphs for each major joint angle timeseries
-- [ ] Show angular velocity overlay on angle charts
-- [ ] Highlight key event frames (MKH, FFC, MER, Release) on timeline
-- [ ] Add angle visualization overlay on skeleton (color-coded segments by angle magnitude)
+- [x] Add Swift Charts line graphs for each major joint angle timeseries
+- [x] Show angular velocity overlay on angle charts
+- [x] Highlight key event frames (MKH, FFC, MER, Release) on timeline
+- [x] Add angle visualization overlay on skeleton (color-coded segments by angle magnitude)
 
 ### 1.7 — iOS: On-Device CSV Export
-- [ ] Export joint angle timeseries as CSV from the device
-- [ ] Export metrics summary as CSV
-- [ ] Share sheet integration for CSV export
+- [x] Export joint angle timeseries as CSV from the device
+- [x] Export metrics summary as CSV
+- [x] Share sheet integration for CSV export
 
 ---
 
