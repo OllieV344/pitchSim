@@ -27,6 +27,7 @@ class OpenSimResult:
     metadata_path: Path | None
     artifact_status: dict[str, str]
     missing_required_artifacts: list[str]
+    scale_config_path: Path | None = None
 
 
 class OpenSimRunner:
@@ -37,11 +38,28 @@ class OpenSimRunner:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.command_template = command_template or os.getenv("PITCHSIM_OPENSIM_CMD")
 
-    def run(self, *, session_id: str, trc_path: Path, fidelity_tier: FidelityTier) -> OpenSimResult:
+    def run(
+        self,
+        *,
+        session_id: str,
+        trc_path: Path,
+        fidelity_tier: FidelityTier,
+        scale_config_path: Path | None = None,
+    ) -> OpenSimResult:
         if self.command_template:
-            return self._run_external(session_id=session_id, trc_path=trc_path, fidelity_tier=fidelity_tier)
+            return self._run_external(
+                session_id=session_id,
+                trc_path=trc_path,
+                fidelity_tier=fidelity_tier,
+                scale_config_path=scale_config_path,
+            )
 
-        return self._run_placeholder(session_id=session_id, trc_path=trc_path, fidelity_tier=fidelity_tier)
+        return self._run_placeholder(
+            session_id=session_id,
+            trc_path=trc_path,
+            fidelity_tier=fidelity_tier,
+            scale_config_path=scale_config_path,
+        )
 
     @staticmethod
     def _default_ik_rows() -> list[tuple[float, float, float, float]]:
@@ -99,9 +117,19 @@ class OpenSimRunner:
             lines.append("\t".join(f"{value:.6f}" for value in row))
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    def _run_placeholder(self, *, session_id: str, trc_path: Path, fidelity_tier: FidelityTier) -> OpenSimResult:
+    def _run_placeholder(
+        self,
+        *,
+        session_id: str,
+        trc_path: Path,
+        fidelity_tier: FidelityTier,
+        scale_config_path: Path | None = None,
+    ) -> OpenSimResult:
         _ = trc_path
-        ik_mot = self.output_dir / f"{session_id}_ik.mot"
+        _ = scale_config_path
+        session_dir = self.output_dir / session_id
+        session_dir.mkdir(parents=True, exist_ok=True)
+        ik_mot = session_dir / f"{session_id}_ik.mot"
         self._write_timeseries_artifact(
             path=ik_mot,
             artifact_label=f"{session_id}_ik",
@@ -118,7 +146,7 @@ class OpenSimRunner:
             "so_sto": "not_requested",
         }
         if fidelity_tier in {FidelityTier.full, FidelityTier.research}:
-            id_sto = self.output_dir / f"{session_id}_id.sto"
+            id_sto = session_dir / f"{session_id}_id.sto"
             self._write_timeseries_artifact(
                 path=id_sto,
                 artifact_label=f"{session_id}_id",
@@ -126,7 +154,7 @@ class OpenSimRunner:
                 rows=self._default_id_rows(),
                 comment="Placeholder ID output",
             )
-            soi_sto = self.output_dir / f"{session_id}_so.sto"
+            soi_sto = session_dir / f"{session_id}_so.sto"
             self._write_timeseries_artifact(
                 path=soi_sto,
                 artifact_label=f"{session_id}_so",
@@ -163,24 +191,37 @@ class OpenSimRunner:
             metadata_path=metadata_path,
             artifact_status=artifact_status,
             missing_required_artifacts=[],
+            scale_config_path=scale_config_path,
         )
 
-    def _run_external(self, *, session_id: str, trc_path: Path, fidelity_tier: FidelityTier) -> OpenSimResult:
+    def _run_external(
+        self,
+        *,
+        session_id: str,
+        trc_path: Path,
+        fidelity_tier: FidelityTier,
+        scale_config_path: Path | None = None,
+    ) -> OpenSimResult:
         assert self.command_template is not None
-        log_path = self.output_dir / f"{session_id}_opensim.log"
-        metadata_path = self.output_dir / f"{session_id}_opensim_meta.json"
-        ik_mot_path = self.output_dir / f"{session_id}_ik.mot"
-        id_sto_path = self.output_dir / f"{session_id}_id.sto"
-        so_sto_path = self.output_dir / f"{session_id}_so.sto"
+        session_dir = self.output_dir / session_id
+        session_dir.mkdir(parents=True, exist_ok=True)
+        log_path = session_dir / f"{session_id}_opensim.log"
+        metadata_path = session_dir / f"{session_id}_opensim_meta.json"
+        ik_mot_path = session_dir / f"{session_id}_ik.mot"
+        id_sto_path = session_dir / f"{session_id}_id.sto"
+        so_sto_path = session_dir / f"{session_id}_so.sto"
+        scale_json = str(scale_config_path) if scale_config_path else ""
         command = self.command_template.format(
             session_id=session_id,
             trc_path=trc_path,
-            output_dir=self.output_dir,
+            output_dir=session_dir,
+            session_dir=session_dir,
             fidelity_tier=fidelity_tier.value,
             ik_mot_path=ik_mot_path,
             id_sto_path=id_sto_path,
             so_sto_path=so_sto_path,
             log_path=log_path,
+            scale_json=scale_json,
         )
         start = time.perf_counter()
         proc = subprocess.run(shlex.split(command), capture_output=True, text=True, check=False)
@@ -299,6 +340,7 @@ class OpenSimRunner:
             metadata_path=metadata_path,
             artifact_status=artifact_status,
             missing_required_artifacts=missing_required_artifacts,
+            scale_config_path=scale_config_path,
         )
 
     def _write_metadata(self, *, session_id: str, payload: dict[str, object]) -> Path:

@@ -110,13 +110,13 @@
 > **DoD:** Real IK/ID/SO running, results downloadable, RMS marker error < 3cm
 
 ### 2.1 — Server: OpenSim Environment Setup
-- [ ] Build `opensim-env` Docker image with OpenSim 4.5 Python bindings installed
-- [ ] Create `server/opensim_pipeline/` directory with self-contained OpenSim scripts
-- [ ] Script `scale_model.py`: loads Rajagopal2016.osim, scales to user anthropometrics
-- [ ] Script `run_ik.py`: runs Inverse Kinematics from TRC → `.mot`
-- [ ] Script `run_id.py`: runs Inverse Dynamics with estimated GRF placeholder
-- [ ] Script `run_so.py`: runs Static Optimization for muscle forces
-- [ ] Wire `PITCHSIM_OPENSIM_CMD` to call the multi-stage docker pipeline
+- [x] Build `opensim-env` Docker image with OpenSim 4.5 Python bindings installed
+- [x] Create `server/opensim_pipeline/` directory with self-contained OpenSim scripts
+- [x] Script `scale_model.py`: loads Rajagopal2016.osim, scales to user anthropometrics
+- [x] Script `run_ik.py`: runs Inverse Kinematics from TRC → `.mot`
+- [x] Script `run_id.py`: runs Inverse Dynamics with estimated GRF placeholder
+- [x] Script `run_so.py`: runs Static Optimization for muscle forces
+- [x] Wire `PITCHSIM_OPENSIM_CMD` to call the multi-stage docker pipeline
 
 ### 2.2 — Server: Rajagopal2016 Model Packaging
 - [ ] Download/add Rajagopal2016.osim to repository (or document download step)

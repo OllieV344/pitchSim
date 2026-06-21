@@ -34,5 +34,12 @@ services:
       timeout: 3s
       retries: 5
 
+  opensim:
+    build:
+      context: .
+      dockerfile: server/Dockerfile.opensim
+    image: pitchsim-opensim
+    profiles: ["opensim"]
+
 volumes:
   pgdata:

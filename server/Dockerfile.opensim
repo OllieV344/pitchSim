@@ -1,0 +1,18 @@
+FROM continuumio/miniconda3:latest
+
+RUN conda install -c conda-forge opensim=4.5 numpy=1.26 scipy=1.13 \
+    && conda clean -afy \
+    && find /opt/conda -name '__pycache__' -type d -exec rm -rf {} +
+
+RUN python -c "
+import opensim as osim
+import shutil, os
+src = osim.GetModelFile('Rajagopal2016.osim')
+os.makedirs('/models', exist_ok=True)
+shutil.copy(src, '/models/Rajagopal2016.osim')
+"
+
+COPY server/opensim_pipeline/ /pipeline/
+
+WORKDIR /pipeline
+ENTRYPOINT ["python", "/pipeline/run_pipeline.py"]

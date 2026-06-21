@@ -853,7 +853,21 @@ def _analyze_video(session: SessionRecord, fidelity_tier: FidelityTier) -> dict[
 
     trc_path = trc_generator.run(session_id=session.id, pose_result=pose_result)
     t2 = time.perf_counter()
-    opensim_result = opensim_runner.run(session_id=session.id, trc_path=trc_path, fidelity_tier=fidelity_tier)
+
+    scale_config = {
+        "height_cm": user.height_cm,
+        "weight_kg": user.weight_kg or 75.0,
+        "segment_lengths_cm": {},
+    }
+    scale_json_path = OPENSIM_OUTPUT_DIR / f"{session.id}_scale.json"
+    scale_json_path.write_text(json.dumps(scale_config), encoding="utf-8")
+
+    opensim_result = opensim_runner.run(
+        session_id=session.id,
+        trc_path=trc_path,
+        fidelity_tier=fidelity_tier,
+        scale_config_path=scale_json_path,
+    )
     t3 = time.perf_counter()
 
     pose_payload = json.loads(pose_result.landmarks_path.read_text(encoding="utf-8"))

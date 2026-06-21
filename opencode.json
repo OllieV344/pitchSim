@@ -19,7 +19,7 @@
     "impl": {
       "model": "opencode/big-pickle",
       "mode": "primary",
-      "description": "Default implementation agent. Reads TODO.md, picks next items, delegates specialized work to subagents, and updates progress docs.",
+      "description": "Default orchestrator agent. Reads TODO.md, picks next items, delegates specialized work to subagents in the pipeline (architect -> dev -> tester -> reviewer -> docs), and updates progress docs.",
       "permission": {
         "edit": "allow",
         "bash": "allow",
@@ -44,6 +44,51 @@
         "edit": "allow",
         "bash": "allow",
         "task": "allow"
+      }
+    },
+    "architect": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Planning agent. Before complex tasks, reads DESIGN_DOC.md and relevant source files, then produces a detailed implementation plan with file paths, function signatures, data flow, and dependency order. Does not write implementation code.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow",
+        "task": "allow"
+      }
+    },
+    "tester": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Test writer. After a dev subagent implements a feature, reads the new/modified code and writes focused unit tests covering happy path, edge cases, and error conditions. Does not modify implementation code.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow"
+      }
+    },
+    "reviewer": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Quality gatekeeper. Checks dev agent output, runs all tests, builds, lints. If everything passes, stages changes, commits with a descriptive message derived from TODO items, and pushes. If anything fails, reports errors back to impl for rework.",
+      "permission": {
+        "bash": "allow"
+      }
+    },
+    "docs": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Documentation agent. At milestone/phase boundaries, updates README.md with current project status, docs/IMPLEMENTATION_PROGRESS.md with completed items, and any other relevant documentation files. Does not modify implementation code.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow"
+      }
+    },
+    "data": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Data science / ML agent. Specializes in OpenBiomechanics Project data ingestion, feature extraction, XGBoost/PyTorch model training, velocity calibration regression, and ONNX export. For use in Milestones 4-5.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow"
       }
     }
   },

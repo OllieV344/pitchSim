@@ -36,4 +36,4 @@ postgres = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*"]
+include = ["app*", "opensim_pipeline*"]
