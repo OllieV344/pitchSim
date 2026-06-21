@@ -1,0 +1,14 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: pitchsim-api
+    ports:
+      - "8000:8000"
+    environment:
+      PITCHSIM_STORE_BACKEND: sqlite
+      PITCHSIM_OBJECT_STORE: local
+      PITCHSIM_DATA_DIR: /app/server/data
+    volumes:
+      - ./server/data:/app/server/data

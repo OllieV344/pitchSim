@@ -1,0 +1,108 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/big-pickle",
+  "default_agent": "impl",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "references": {
+    "design": {
+      "path": "DESIGN_DOC.md",
+      "description": "Full product design: architecture, phases, skeleton model, anthropometrics, API design. Use for understanding specs and verifying implementation against design intent."
+    },
+    "todo": {
+      "path": "TODO.md",
+      "description": "Master task list with 7 milestones. Use for picking the next item to work on and tracking completion progress."
+    }
+  },
+  "agent": {
+    "impl": {
+      "model": "opencode/big-pickle",
+      "mode": "primary",
+      "description": "Default implementation agent. Reads TODO.md, picks next items, delegates specialized work to subagents, and updates progress docs.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow",
+        "task": "allow"
+      }
+    },
+    "server-dev": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Specialist for Python/FastAPI backend work. Use when implementing server-side features: endpoints, pipeline stages, database, Docker, tests.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow",
+        "task": "allow"
+      }
+    },
+    "ios-dev": {
+      "model": "opencode/big-pickle",
+      "mode": "subagent",
+      "description": "Specialist for iOS/Swift/SwiftUI work. Use when implementing iOS features: camera, pose estimation, RealityKit rendering, SwiftUI views, API client.",
+      "permission": {
+        "edit": "allow",
+        "bash": "allow",
+        "task": "allow"
+      }
+    }
+  },
+  "lsp": {
+    "sourcekit-lsp": {
+      "command": [
+        "/usr/bin/sourcekit-lsp"
+      ],
+      "extensions": [
+        "swift"
+      ]
+    },
+    "ruff": {
+      "command": [
+        ".venv/bin/ruff",
+        "server"
+      ],
+      "extensions": [
+        "python"
+      ]
+    }
+  },
+  "mcp": {
+    "github": {
+      "type": "remote",
+      "url": "https://api.github.com",
+      "enabled": false,
+      "headers": {}
+    },
+    "playwright": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@playwright/mcp"
+      ],
+      "enabled": false
+    }
+  },
+  "command": {
+    "test": {
+      "description": "Run server tests",
+      "template": "Run 'python -m pytest server/tests -v' from the project root and report results. If tests fail, read the error output thoroughly, fix the issue, then re-run."
+    },
+    "test-ios": {
+      "description": "Build iOS app (dry-run compilation check)",
+      "template": "Run xtool build to check iOS compilation. Report any build errors."
+    },
+    "lint": {
+      "description": "Run ruff linter on Python code",
+      "template": "Run ruff check on server/ and shared/ directories. Fix any issues found, then re-run."
+    },
+    "status": {
+      "description": "Show current project status from TODO.md",
+      "template": "Read TODO.md and summarize which items are checked off and which are pending. Show current milestone progress."
+    },
+    "next": {
+      "description": "Show the next uncompleted TODO item",
+      "template": "Read TODO.md, find the first uncompleted item (in milestone order), and report what it requires."
+    }
+  }
+}

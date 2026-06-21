@@ -1,0 +1,24 @@
+name: PitchSimScaffold
+options:
+  minimumXcodeGenVersion: 2.39.0
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+targets:
+  PitchSimScaffold:
+    type: application
+    platform: iOS
+    sources:
+      - path: PitchSimScaffold
+        excludes:
+          - "**/*.md"
+    info:
+      path: PitchSimScaffold/Support/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pitchsim.scaffold
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 1.0
+        INFOPLIST_FILE: PitchSimScaffold/Support/Info.plist

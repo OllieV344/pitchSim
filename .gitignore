@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+.DS_Store
+
+server/data/
+data/
+
+# Build artifacts
+app/ios/.build/
+app/ios/*/xtool/.xtool-tmp/
+app/ios/xtool/PitchSimScaffold.app/
+
+# Tooling caches
+.swiftpm/
+.build/
+*.xcworkspace/
+*.xcodeproj/
